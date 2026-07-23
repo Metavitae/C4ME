@@ -1,20 +1,43 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { View, Text, FlatList, Pressable, StyleSheet } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/RootNavigator";
 import type { Quest } from "../types/models";
+import { supabase } from "../lib/supabaseClient";
+import { getCurrentUserRow } from "../lib/session";
 
 type Props = NativeStackScreenProps<RootStackParamList, "QuestFeed">;
 
 export default function QuestFeedScreen({ navigation }: Props) {
   const [quests, setQuests] = useState<Quest[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadQuests = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const user = await getCurrentUserRow();
+      // Geo-constrained quests aren't filtered client-side yet — narrowing
+      // by distance to the device's current location is quest-content-level
+      // work, not part of this screen-wiring pass.
+      let query = supabase.from("quests").select("*").eq("active_bool", true);
+      if (user) {
+        query = query.eq("narrative_skin", user.narrative_skin_pref);
+      }
+      const { data, error: queryError } = await query.order("point_reward", { ascending: false });
+      if (queryError) throw queryError;
+      setQuests(data ?? []);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    // TODO: fetch active quests from Supabase, filtered by the user's
-    // narrative_skin_pref and geo_constraint (if any).
-    setLoading(false);
-  }, []);
+    loadQuests();
+  }, [loadQuests]);
 
   return (
     <View style={styles.container}>
@@ -26,10 +49,9 @@ export default function QuestFeedScreen({ navigation }: Props) {
       </View>
 
       {loading && <Text>Loading quests…</Text>}
-      {!loading && quests.length === 0 && (
-        <Text style={styles.empty}>
-          No active quests yet — wire this screen up to Supabase's Quest table.
-        </Text>
+      {error && <Text style={styles.error}>{error}</Text>}
+      {!loading && !error && quests.length === 0 && (
+        <Text style={styles.empty}>No active quests for your skin yet.</Text>
       )}
 
       <FlatList
@@ -56,6 +78,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 28, fontWeight: "700" },
   profileLink: { fontSize: 14, color: "#111", fontWeight: "600" },
   empty: { opacity: 0.6, marginTop: 24, textAlign: "center" },
+  error: { color: "#b00020", marginTop: 12, textAlign: "center" },
   questCard: { padding: 16, borderRadius: 12, borderWidth: 1, borderColor: "#ddd", marginBottom: 12 },
   questTitle: { fontSize: 17, fontWeight: "600" },
   questDesc: { fontSize: 14, opacity: 0.7, marginTop: 4 },

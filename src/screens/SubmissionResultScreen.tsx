@@ -6,13 +6,15 @@ import type { RootStackParamList } from "../navigation/RootNavigator";
 type Props = NativeStackScreenProps<RootStackParamList, "SubmissionResult">;
 
 export default function SubmissionResultScreen({ navigation, route }: Props) {
-  const { status } = route.params;
+  const { status, pointsAwarded } = route.params;
 
   const copy =
     status === "approved"
-      ? { headline: "Nice catch.", body: "Points added to your balance." }
+      ? { headline: "Nice catch.", body: `+${pointsAwarded} points added to your balance.` }
       : status === "flagged_for_review"
       ? { headline: "Under review.", body: "This one needs a manual look before points are awarded." }
+      : status === "rejected"
+      ? { headline: "No match.", body: "The capture didn't match this quest — no points awarded." }
       : { headline: "Submitted.", body: "We're checking this now." };
 
   return (

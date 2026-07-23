@@ -1,8 +1,9 @@
 import React, { useState } from "react";
-import { View, Text, Pressable, StyleSheet } from "react-native";
+import { View, Text, Pressable, StyleSheet, ActivityIndicator } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/RootNavigator";
 import type { NarrativeSkin } from "../types/models";
+import { upsertUserOnboarding } from "../lib/session";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Onboarding">;
 
@@ -14,11 +15,21 @@ const SKINS: { key: NarrativeSkin; label: string; blurb: string }[] = [
 
 export default function OnboardingScreen({ navigation }: Props) {
   const [selected, setSelected] = useState<NarrativeSkin | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleContinue = () => {
+  const handleContinue = async () => {
     if (!selected) return;
-    // TODO: create/upsert User row (device_id + narrative_skin_pref) via Supabase.
-    navigation.replace("QuestFeed");
+    setLoading(true);
+    setError(null);
+    try {
+      await upsertUserOnboarding(selected);
+      navigation.replace("QuestFeed");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -37,12 +48,18 @@ export default function OnboardingScreen({ navigation }: Props) {
         </Pressable>
       ))}
 
+      {error && <Text style={styles.error}>{error}</Text>}
+
       <Pressable
-        style={[styles.continueButton, !selected && styles.continueDisabled]}
+        style={[styles.continueButton, (!selected || loading) && styles.continueDisabled]}
         onPress={handleContinue}
-        disabled={!selected}
+        disabled={!selected || loading}
       >
-        <Text style={styles.continueText}>Continue</Text>
+        {loading ? (
+          <ActivityIndicator color="#fff" />
+        ) : (
+          <Text style={styles.continueText}>Continue</Text>
+        )}
       </Pressable>
     </View>
   );
@@ -65,4 +82,5 @@ const styles = StyleSheet.create({
   },
   continueDisabled: { opacity: 0.4 },
   continueText: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  error: { color: "#b00020", textAlign: "center", marginTop: 8 },
 });

@@ -21,7 +21,7 @@ export type RootStackParamList = {
     gpsLon: number | null;
     deviceTimestamp: string;
   };
-  SubmissionResult: { questId: string; status: SubmissionStatus };
+  SubmissionResult: { questId: string; status: SubmissionStatus; pointsAwarded: number };
   Profile: undefined;
 };
 

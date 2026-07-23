@@ -116,3 +116,55 @@ create policy points_ledger_self_read on public.points_ledger
 
 -- buyer_batches and peer_reviews: no public policies yet — founder/service-role
 -- access only until those flows are actually built.
+
+-- Atomic points award ------------------------------------------------------
+-- Plain client-side read-balance/write-balance has a race condition if two
+-- submissions from the same user resolve close together. This does the
+-- balance update and ledger insert in one statement's transaction, and
+-- checks p_user_id against auth.uid() so a client can only ever award points
+-- to itself even though the function runs as security definer.
+create or replace function public.award_points(
+  p_user_id uuid,
+  p_submission_id uuid,
+  p_delta integer,
+  p_reason text
+) returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  new_balance integer;
+begin
+  if p_user_id <> auth.uid() then
+    raise exception 'award_points: p_user_id must match auth.uid()';
+  end if;
+
+  update public.users set points_balance = points_balance + p_delta
+    where id = p_user_id
+    returning points_balance into new_balance;
+
+  insert into public.points_ledger (user_id, submission_id, delta, reason, balance_after)
+    values (p_user_id, p_submission_id, p_delta, p_reason, new_balance);
+
+  return new_balance;
+end;
+$$;
+
+grant execute on function public.award_points(uuid, uuid, integer, text) to authenticated;
+
+-- Storage: blurred-submission media only, one folder per user (path prefix
+-- = auth.uid()), never public — raw captures never touch Storage at all,
+-- see src/lib/blurPipeline.ts.
+insert into storage.buckets (id, name, public) values ('submissions', 'submissions', false)
+  on conflict (id) do nothing;
+
+drop policy if exists submissions_owner_insert on storage.objects;
+create policy submissions_owner_insert on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'submissions' and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists submissions_owner_read on storage.objects;
+create policy submissions_owner_read on storage.objects
+  for select to authenticated
+  using (bucket_id = 'submissions' and (storage.foldername(name))[1] = auth.uid()::text);
