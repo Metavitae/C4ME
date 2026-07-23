@@ -20,13 +20,25 @@ matches "C4ME - Direct Instructions for CC.md" in the project's Drive Log.
   it's the actual privacy/legal safeguard.
 
 ## What's stubbed, on purpose
-Three things throw "not yet implemented" until wired to real services:
-1. `blurAndStripMedia()` — needs a real on-device face-detection + blur
-   library (e.g. a vision-camera frame processor or ML Kit-backed module).
-2. `runVisionCheck()` — needs the actual OpenRouter/Cloudflare Workers AI
-   fetch calls.
-3. Supabase reads/writes in each screen (marked with `// TODO`) — schema
-   exists in `models.ts`, actual table creation + queries aren't done.
+Two things throw "not yet implemented" / don't exist yet:
+1. `runVisionCheck()` — needs the actual OpenRouter/Cloudflare Workers AI
+   fetch calls. (`aiRouter.ts` itself is currently missing locally — the
+   copy in the founder's zip was corrupted; re-export pending.)
+2. Supabase reads/writes in each screen (marked with `// TODO`) — schema
+   is live in the real Supabase project (`lyulxuirwmsomjckyxez`), but the
+   actual queries from each screen aren't wired yet.
+
+`blurAndStripMedia()` (2026-07-23) — implemented for real: ML Kit face
+detection (`@react-native-ml-kit/face-detection`) finds face boxes in the
+captured photo, `@shopify/react-native-skia` redraws the image through a
+Gaussian blur clipped to each padded face box onto an offscreen surface,
+and the result is re-encoded fresh (which also strips EXIF/GPS as a side
+effect of not carrying source metadata into the new file). Photo-only —
+video/audio_ambient quests still need their own pipeline. **Untested on a
+real device** — both dependencies are native modules requiring a custom
+dev client build (`npx expo prebuild`), not Expo Go, and no device was
+available to verify this actually runs correctly. Verify before trusting
+it in production.
 
 This was a deliberate scope cut to get the full flow and data model right
 first, rather than half-wiring one screen's backend while the rest stay
@@ -52,11 +64,14 @@ part will likely need a dev client build, not Expo Go, once it's real).
 - Real API secrets go in `.env` only, never in a Drive-synced doc.
 
 ## Next steps (in order)
-1. Stand up the actual Supabase project, run the schema from `models.ts`.
-2. Implement `blurAndStripMedia()` for real — this unblocks the whole
-   Review & Blur screen and everything downstream.
-3. Implement `runVisionCheck()` against OpenRouter first (simpler auth),
-   then add Cloudflare Workers AI as the fallback.
+1. ~~Stand up the actual Supabase project, run the schema from `models.ts`.~~
+   Done 2026-07-23 — project `lyulxuirwmsomjckyxez`, schema verified live.
+2. ~~Implement `blurAndStripMedia()` for real.~~ Done 2026-07-23, but
+   **unverified on a real device** — do that before trusting it.
+3. Get a working copy of `aiRouter.ts` (corrupted in the last zip export),
+   then implement `runVisionCheck()` against OpenRouter first (simpler
+   auth), then add Cloudflare Workers AI as the fallback.
 4. Wire the `// TODO` Supabase calls in each screen.
 5. Real device test: camera, mic, GPS permissions, and the full capture →
-   submit loop end to end.
+   submit loop end to end — needs a dev client build (`npx expo prebuild`),
+   not Expo Go, once the native blur/face-detection modules are in play.
