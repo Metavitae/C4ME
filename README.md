@@ -25,21 +25,26 @@ One thing left, other than screen wiring:
    is live in the real Supabase project (`lyulxuirwmsomjckyxez`), but the
    actual queries from each screen aren't wired yet.
 
-`runVisionCheck()` (2026-07-23) — implemented for real, then moved
-server-side the same day. The provider-calling logic (OpenRouter first,
-Cloudflare Workers AI fallback, the hard-coded allowlist) now lives in
-`supabase/functions/vision-check/index.ts`, deployed to the live project.
-`src/lib/aiRouter.ts` is now a thin client wrapper that calls that Edge
+`runVisionCheck()` (2026-07-23) — implemented for real, moved server-side,
+and verified with a real end-to-end call. The provider-calling logic
+(OpenRouter first, Cloudflare Workers AI fallback, the hard-coded allowlist)
+lives in `supabase/functions/vision-check/index.ts`, deployed to the live
+project. `src/lib/aiRouter.ts` is a thin client wrapper that calls that Edge
 Function via `supabase.functions.invoke()` — it holds no secrets and makes
 no outbound calls to OpenRouter/Cloudflare directly. This move happened
 because Expo only bundles `EXPO_PUBLIC_`-prefixed env vars into the client,
 so the original direct-call version would never have picked up
 `OPENROUTER_API_KEY` etc. at runtime — and even if it had, shipping those
-secrets inside a decompileable app bundle was a real exposure. **Not yet
-tested with a real API call** — `OPENROUTER_API_KEY` /
-`CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN` aren't set as Supabase
-secrets yet (`supabase secrets set ...`), so the function will 500 until
-those are added.
+secrets inside a decompileable app bundle was a real exposure.
+
+Model note: the original `google/gemini-flash-1.5` slug is gone from
+OpenRouter (404). Its apparent successor, `google/gemini-2.5-flash`, is a
+paid model (402 without credits). Currently pinned to
+`nvidia/nemotron-nano-12b-v2-vl:free`, confirmed working with a real call —
+`google/gemma-4-31b-it:free` is a reasonable alternate if this one ever
+gets upstream-rate-limited (that's what knocked it out during testing).
+`OPENROUTER_API_KEY` is set as a Supabase secret on the live project.
+Cloudflare Workers AI credentials are still unset — untested fallback path.
 
 `blurAndStripMedia()` (2026-07-23) — implemented for real: ML Kit face
 detection (`@react-native-ml-kit/face-detection`) finds face boxes in the
