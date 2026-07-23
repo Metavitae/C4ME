@@ -41,6 +41,12 @@ create table if not exists public.submissions (
   gps_lat double precision not null,
   gps_lon double precision not null,
   device_timestamp timestamptz not null,
+  -- Which of the skin's two playable characters this was captured as (Story
+  -- Bible, dual-playable-character pattern — protagonist is always the
+  -- grounded human role; counterpart is Sentinel/the astronomer/the director
+  -- depending on narrative_skin). Every skin has exactly these two roles, so
+  -- this stays generic rather than skin-specific.
+  played_as text not null check (played_as in ('protagonist','counterpart')),
   auto_blur_applied boolean not null default false,
   auto_vision_status text check (auto_vision_status in ('pass','flag','fail')),
   auto_vision_confidence real,

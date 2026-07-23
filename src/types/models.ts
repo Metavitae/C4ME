@@ -9,6 +9,10 @@ export type SubmissionStatus =
   | "rejected"
   | "flagged_for_review";
 export type VisionStatus = "pass" | "flag" | "fail";
+// Which of the skin's two playable characters a submission was captured as.
+// protagonist = the grounded human role in every skin; counterpart =
+// Sentinel (Detective) / the astronomer (Adventure) / the director (Romance).
+export type PlayedAs = "protagonist" | "counterpart";
 export type BuyerBatchStatus = "draft" | "sent";
 
 export interface User {
@@ -43,6 +47,7 @@ export interface Submission {
   gps_lat: number;
   gps_lon: number;
   device_timestamp: string;
+  played_as: PlayedAs;
   auto_blur_applied: boolean;
   auto_vision_status: VisionStatus;
   auto_vision_confidence: number; // 0-1
