@@ -20,13 +20,26 @@ matches "C4ME - Direct Instructions for CC.md" in the project's Drive Log.
   it's the actual privacy/legal safeguard.
 
 ## What's stubbed, on purpose
-Two things throw "not yet implemented" / don't exist yet:
-1. `runVisionCheck()` — needs the actual OpenRouter/Cloudflare Workers AI
-   fetch calls. (`aiRouter.ts` itself is currently missing locally — the
-   copy in the founder's zip was corrupted; re-export pending.)
-2. Supabase reads/writes in each screen (marked with `// TODO`) — schema
+One thing left, other than screen wiring:
+1. Supabase reads/writes in each screen (marked with `// TODO`) — schema
    is live in the real Supabase project (`lyulxuirwmsomjckyxez`), but the
    actual queries from each screen aren't wired yet.
+
+`runVisionCheck()` (2026-07-23) — implemented for real, then moved
+server-side the same day. The provider-calling logic (OpenRouter first,
+Cloudflare Workers AI fallback, the hard-coded allowlist) now lives in
+`supabase/functions/vision-check/index.ts`, deployed to the live project.
+`src/lib/aiRouter.ts` is now a thin client wrapper that calls that Edge
+Function via `supabase.functions.invoke()` — it holds no secrets and makes
+no outbound calls to OpenRouter/Cloudflare directly. This move happened
+because Expo only bundles `EXPO_PUBLIC_`-prefixed env vars into the client,
+so the original direct-call version would never have picked up
+`OPENROUTER_API_KEY` etc. at runtime — and even if it had, shipping those
+secrets inside a decompileable app bundle was a real exposure. **Not yet
+tested with a real API call** — `OPENROUTER_API_KEY` /
+`CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN` aren't set as Supabase
+secrets yet (`supabase secrets set ...`), so the function will 500 until
+those are added.
 
 `blurAndStripMedia()` (2026-07-23) — implemented for real: ML Kit face
 detection (`@react-native-ml-kit/face-detection`) finds face boxes in the
