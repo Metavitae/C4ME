@@ -1,0 +1,22 @@
+import "react-native-url-polyfill/auto";
+import { createClient } from "@supabase/supabase-js";
+
+// Fill these in from your Supabase project settings, never commit real values.
+// See .env.example — wire these through expo-constants or a .env loader of choice.
+const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? "";
+const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? "";
+
+if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+  console.warn(
+    "[supabaseClient] Missing SUPABASE_URL / SUPABASE_ANON_KEY. " +
+      "Set them before running against a real backend."
+  );
+}
+
+export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: false,
+  },
+});

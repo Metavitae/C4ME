@@ -1,0 +1,62 @@
+# C4ME — MVP Capture Flow (scaffold)
+
+This is the first real code for C4ME — not the pitch-demo prototype
+(`c4me-prototype.jsx`, still scripted/no backend). Built Jul 22, 2026,
+matches "C4ME - Direct Instructions for CC.md" in the project's Drive Log.
+
+## What's here
+- Full Expo + TypeScript project structure, 6 screens wired end to end via
+  React Navigation: Onboarding → Quest Feed → Capture → Review & Blur →
+  Submission Result → Profile.
+- `src/types/models.ts` — the 6-entity data model (User, Quest, Submission,
+  PeerReview, PointsLedger, BuyerBatch) as TypeScript interfaces, mirroring
+  the intended Postgres schema.
+- `src/lib/supabaseClient.ts` — Supabase client, reads keys from env.
+- `src/lib/aiRouter.ts` — hard-coded allowlist (OpenRouter + Cloudflare
+  Workers AI only) and the confidence-threshold logic that keeps crowded/
+  ambiguous scenes out of auto-approval.
+- `src/lib/blurPipeline.ts` — the on-device blur contract. **Not implemented
+  yet** — this is the one piece that should not be skipped or faked, since
+  it's the actual privacy/legal safeguard.
+
+## What's stubbed, on purpose
+Three things throw "not yet implemented" until wired to real services:
+1. `blurAndStripMedia()` — needs a real on-device face-detection + blur
+   library (e.g. a vision-camera frame processor or ML Kit-backed module).
+2. `runVisionCheck()` — needs the actual OpenRouter/Cloudflare Workers AI
+   fetch calls.
+3. Supabase reads/writes in each screen (marked with `// TODO`) — schema
+   exists in `models.ts`, actual table creation + queries aren't done.
+
+This was a deliberate scope cut to get the full flow and data model right
+first, rather than half-wiring one screen's backend while the rest stay
+unstructured.
+
+## Running it
+```bash
+npm install
+cp .env.example .env   # fill in Supabase URL/anon key once that project exists
+npx expo start
+```
+Needs a physical device or simulator with camera/location — Expo Go works
+for everything except the on-device blur step once that's implemented (that
+part will likely need a dev client build, not Expo Go, once it's real).
+
+## Known constraints carried over from the project's own known-issues log
+- Only OpenRouter and Cloudflare Workers AI are ToS-confirmed for this
+  commercial use — don't add another provider without re-checking.
+- Raw/unblurred media must never leave the device — no server-side blur.
+- Don't auto-approve a submission on a single AI vision-check pass in a
+  crowded/busy scene — route low-confidence or ambiguous results to
+  `flagged_for_review` instead (see `resolveSubmissionStatus()`).
+- Real API secrets go in `.env` only, never in a Drive-synced doc.
+
+## Next steps (in order)
+1. Stand up the actual Supabase project, run the schema from `models.ts`.
+2. Implement `blurAndStripMedia()` for real — this unblocks the whole
+   Review & Blur screen and everything downstream.
+3. Implement `runVisionCheck()` against OpenRouter first (simpler auth),
+   then add Cloudflare Workers AI as the fallback.
+4. Wire the `// TODO` Supabase calls in each screen.
+5. Real device test: camera, mic, GPS permissions, and the full capture →
+   submit loop end to end.

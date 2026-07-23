@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "C4ME",
+    "slug": "c4me-mvp",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSCameraUsageDescription": "C4ME uses your camera to complete photo/video capture quests.",
+        "NSMicrophoneUsageDescription": "C4ME uses your microphone to capture ambient sound for quests.",
+        "NSLocationWhenInUseUsageDescription": "C4ME tags submissions with location so quests can be verified."
+      }
+    },
+    "android": {
+      "permissions": [
+        "CAMERA",
+        "RECORD_AUDIO",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow C4ME to access your camera to complete capture quests."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Allow C4ME to use your location to verify quest submissions."
+        }
+      ]
+    ]
+  }
+}

@@ -1,0 +1,88 @@
+import React, { useEffect, useRef, useState } from "react";
+import { View, Text, Pressable, StyleSheet } from "react-native";
+import { CameraView, useCameraPermissions } from "expo-camera";
+import * as Location from "expo-location";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import type { RootStackParamList } from "../navigation/RootNavigator";
+
+type Props = NativeStackScreenProps<RootStackParamList, "Capture">;
+
+export default function CaptureScreen({ navigation, route }: Props) {
+  const { questId } = route.params;
+  const [permission, requestPermission] = useCameraPermissions();
+  const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
+  const cameraRef = useRef<CameraView>(null);
+
+  useEffect(() => {
+    (async () => {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") return;
+      const loc = await Location.getCurrentPositionAsync({});
+      setCoords({ lat: loc.coords.latitude, lon: loc.coords.longitude });
+    })();
+  }, []);
+
+  if (!permission) return <View />;
+  if (!permission.granted) {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.permissionText}>
+          C4ME needs camera access to complete this quest.
+        </Text>
+        <Pressable style={styles.permissionButton} onPress={requestPermission}>
+          <Text style={styles.permissionButtonText}>Grant camera access</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const handleCapture = async () => {
+    if (!cameraRef.current) return;
+    const photo = await cameraRef.current.takePictureAsync();
+    const deviceTimestamp = new Date().toISOString();
+
+    // Raw photo.uri goes straight into blurAndStripMedia — never to Supabase
+    // Storage or any AI call directly. See src/lib/blurPipeline.ts.
+    navigation.navigate("ReviewBlur", {
+      questId,
+      rawUri: photo.uri,
+      gpsLat: coords?.lat ?? null,
+      gpsLon: coords?.lon ?? null,
+      deviceTimestamp,
+    });
+  };
+
+  return (
+    <View style={styles.container}>
+      <CameraView ref={cameraRef} style={styles.camera} facing="back" />
+      <View style={styles.overlay}>
+        <Text style={styles.overlayText}>
+          {coords ? `${coords.lat.toFixed(5)}, ${coords.lon.toFixed(5)}` : "Locating…"}
+        </Text>
+        <Text style={styles.overlayText}>{new Date().toLocaleString()}</Text>
+      </View>
+      <Pressable style={styles.shutter} onPress={handleCapture} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#000" },
+  camera: { flex: 1 },
+  overlay: { position: "absolute", top: 48, left: 16, right: 16 },
+  overlayText: { color: "#fff", fontSize: 13, opacity: 0.85 },
+  shutter: {
+    position: "absolute",
+    bottom: 40,
+    alignSelf: "center",
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: "#fff",
+    borderWidth: 4,
+    borderColor: "#ccc",
+  },
+  permissionText: { color: "#fff", textAlign: "center", marginTop: 100, paddingHorizontal: 24 },
+  permissionButton: { marginTop: 24, alignSelf: "center", backgroundColor: "#fff", padding: 14, borderRadius: 10 },
+  permissionButtonText: { fontWeight: "600" },
+});

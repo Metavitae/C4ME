@@ -1,0 +1,82 @@
+// C4ME MVP data model — 6 entities. Mirrors the Postgres schema described in
+// "C4ME - Direct Instructions for CC.md". Keep this file in sync with the DB.
+
+export type NarrativeSkin = "detective" | "adventure" | "romance";
+export type CaptureType = "photo" | "video" | "audio_ambient";
+export type SubmissionStatus =
+  | "pending"
+  | "approved"
+  | "rejected"
+  | "flagged_for_review";
+export type VisionStatus = "pass" | "flag" | "fail";
+export type BuyerBatchStatus = "draft" | "sent";
+
+export interface User {
+  id: string;
+  display_name: string;
+  device_id: string;
+  points_balance: number;
+  narrative_skin_pref: NarrativeSkin;
+  created_at: string;
+  banned_flag: boolean;
+}
+
+export interface Quest {
+  id: string;
+  title: string;
+  narrative_skin: NarrativeSkin;
+  description: string;
+  capture_type: CaptureType;
+  target_hint: string;
+  point_reward: number;
+  geo_constraint: { lat: number; lon: number; radius_m: number } | null;
+  active_bool: boolean;
+  expires_at: string | null;
+}
+
+export interface Submission {
+  id: string;
+  user_id: string;
+  quest_id: string;
+  media_type: CaptureType;
+  storage_path: string; // blurred media only — never the raw capture
+  gps_lat: number;
+  gps_lon: number;
+  device_timestamp: string;
+  auto_blur_applied: boolean;
+  auto_vision_status: VisionStatus;
+  auto_vision_confidence: number; // 0-1
+  status: SubmissionStatus;
+  reviewed_by: string | null; // "system" | founder identifier | null
+  points_awarded: number;
+}
+
+// Table exists for the schema; UI/flow deferred until real user volume exists.
+export interface PeerReview {
+  id: string;
+  submission_id: string;
+  reviewer_user_id: string;
+  vote: "approve" | "reject";
+  created_at: string;
+}
+
+export interface PointsLedgerEntry {
+  id: string;
+  user_id: string;
+  submission_id: string | null;
+  delta: number;
+  reason: string;
+  balance_after: number;
+  created_at: string;
+}
+
+// Schema only for MVP — no export logic yet.
+export interface BuyerBatch {
+  id: string;
+  batch_name: string;
+  buyer_org: string;
+  submission_ids: string[];
+  export_format: string;
+  exported_at: string | null;
+  status: BuyerBatchStatus;
+}
