@@ -20,10 +20,13 @@ matches "C4ME - Direct Instructions for CC.md" in the project's Drive Log.
   it's the actual privacy/legal safeguard.
 
 ## What's stubbed, on purpose
-One thing left, other than screen wiring:
-1. Supabase reads/writes in each screen (marked with `// TODO`) — schema
-   is live in the real Supabase project (`lyulxuirwmsomjckyxez`), but the
-   actual queries from each screen aren't wired yet.
+All 6 screens are wired to the live Supabase project as of 2026-07-23:
+anonymous device auth, real quest feed (filtered by `narrative_skin_pref`),
+real upload + vision-check + submission insert + atomic points award via a
+new `award_points()` RPC, and a real profile/points-ledger view. Every
+submission's `played_as` is hardcoded to `"protagonist"` for now — there's
+no character-select UI yet, since quest content (which would drive that)
+is explicitly out of scope for this pass.
 
 `runVisionCheck()` (2026-07-23) — implemented for real, moved server-side,
 and verified with a real end-to-end call. The provider-calling logic
@@ -82,14 +85,15 @@ part will likely need a dev client build, not Expo Go, once it's real).
 - Real API secrets go in `.env` only, never in a Drive-synced doc.
 
 ## Next steps (in order)
-1. ~~Stand up the actual Supabase project, run the schema from `models.ts`.~~
-   Done 2026-07-23 — project `lyulxuirwmsomjckyxez`, schema verified live.
-2. ~~Implement `blurAndStripMedia()` for real.~~ Done 2026-07-23, but
-   **unverified on a real device** — do that before trusting it.
-3. Get a working copy of `aiRouter.ts` (corrupted in the last zip export),
-   then implement `runVisionCheck()` against OpenRouter first (simpler
-   auth), then add Cloudflare Workers AI as the fallback.
-4. Wire the `// TODO` Supabase calls in each screen.
-5. Real device test: camera, mic, GPS permissions, and the full capture →
-   submit loop end to end — needs a dev client build (`npx expo prebuild`),
-   not Expo Go, once the native blur/face-detection modules are in play.
+1. ~~Stand up the actual Supabase project, run the schema from `models.ts`.~~ Done.
+2. ~~Implement `blurAndStripMedia()` for real.~~ Done, but **unverified on
+   a real device** — do that before trusting it.
+3. ~~Get a working `aiRouter.ts`, implement `runVisionCheck()`.~~ Done —
+   moved server-side to a Supabase Edge Function, verified with a real call.
+4. ~~Wire the Supabase calls in each screen.~~ Done 2026-07-23.
+5. Real device test: camera, mic, GPS permissions, blur/face-detection, and
+   the full capture → submit loop end to end — needs a dev client build
+   (`npx expo prebuild`), not Expo Go, since native modules are involved.
+   Nothing in this codebase has been run on an actual device yet.
+6. Build a character-select UI once quest content exists, and stop
+   hardcoding `played_as: "protagonist"` on every submission.
