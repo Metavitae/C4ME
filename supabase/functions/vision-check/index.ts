@@ -96,7 +96,14 @@ async function runOpenRouterVisionCheck(
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model: "google/gemini-flash-1.5",
+      // Must carry the ":free" suffix — OpenRouter's non-":free" models bill
+      // per token even on a free-signup account (confirmed 2026-07-23 via a
+      // 402 Payment Required from google/gemini-2.5-flash, a paid model).
+      // google/gemma-4-31b-it:free was upstream-rate-limited at test time;
+      // this one returned a correct, real result. If this one also starts
+      // failing, check openrouter.ai/models for another current ":free"
+      // model with image input support before assuming the code is broken.
+      model: "nvidia/nemotron-nano-12b-v2-vl:free",
       messages: [
         {
           role: "user",
