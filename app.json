@@ -14,11 +14,16 @@
       }
     },
     "android": {
+      "package": "com.metavitae.c4me",
       "permissions": [
         "CAMERA",
         "RECORD_AUDIO",
         "ACCESS_FINE_LOCATION",
-        "ACCESS_COARSE_LOCATION"
+        "ACCESS_COARSE_LOCATION",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
       ]
     },
     "plugins": [
@@ -34,6 +39,12 @@
           "locationAlwaysAndWhenInUsePermission": "Allow C4ME to use your location to verify quest submissions."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "58f7d56d-bf4a-426c-b984-98f719d88ba5"
+      }
+    },
+    "owner": "metavitae"
   }
 }
