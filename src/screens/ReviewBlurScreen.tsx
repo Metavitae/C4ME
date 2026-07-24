@@ -8,6 +8,7 @@ import { blurAndStripMedia } from "../lib/blurPipeline";
 import { runVisionCheck, VISION_CONFIDENCE_THRESHOLD } from "../lib/aiRouter";
 import { supabase } from "../lib/supabaseClient";
 import { getOrCreateUserId } from "../lib/session";
+import { errorMessage } from "../lib/errors";
 
 type Props = NativeStackScreenProps<RootStackParamList, "ReviewBlur">;
 
@@ -107,7 +108,7 @@ export default function ReviewBlurScreen({ navigation, route }: Props) {
 
       navigation.navigate("SubmissionResult", { questId, status, pointsAwarded });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e));
     } finally {
       setSubmitting(false);
     }

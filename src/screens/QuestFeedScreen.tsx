@@ -5,6 +5,7 @@ import type { RootStackParamList } from "../navigation/RootNavigator";
 import type { Quest } from "../types/models";
 import { supabase } from "../lib/supabaseClient";
 import { getCurrentUserRow } from "../lib/session";
+import { errorMessage } from "../lib/errors";
 
 type Props = NativeStackScreenProps<RootStackParamList, "QuestFeed">;
 
@@ -29,7 +30,7 @@ export default function QuestFeedScreen({ navigation }: Props) {
       if (queryError) throw queryError;
       setQuests(data ?? []);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e));
     } finally {
       setLoading(false);
     }

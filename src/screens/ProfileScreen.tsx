@@ -3,6 +3,7 @@ import { View, Text, FlatList, StyleSheet, ActivityIndicator } from "react-nativ
 import type { PointsLedgerEntry } from "../types/models";
 import { supabase } from "../lib/supabaseClient";
 import { getCurrentUserRow } from "../lib/session";
+import { errorMessage } from "../lib/errors";
 
 export default function ProfileScreen() {
   const [balance, setBalance] = useState(0);
@@ -28,7 +29,7 @@ export default function ProfileScreen() {
           setHistory(data ?? []);
         }
       } catch (e) {
-        setError(e instanceof Error ? e.message : String(e));
+        setError(errorMessage(e));
       } finally {
         setLoading(false);
       }

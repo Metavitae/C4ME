@@ -4,6 +4,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/RootNavigator";
 import type { NarrativeSkin } from "../types/models";
 import { upsertUserOnboarding } from "../lib/session";
+import { errorMessage } from "../lib/errors";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Onboarding">;
 
@@ -26,7 +27,7 @@ export default function OnboardingScreen({ navigation }: Props) {
       await upsertUserOnboarding(selected);
       navigation.replace("QuestFeed");
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e));
     } finally {
       setLoading(false);
     }
