@@ -5,10 +5,6 @@
 // transmitting raw biometric imagery, which is exactly the risk this
 // pipeline exists to avoid.
 //
-// Covers still photos only (CaptureScreen's current capture path). Video and
-// audio_ambient quests will need a separate pipeline — per-frame blur for
-// video, and this one doesn't apply to audio at all.
-//
 // Requires a custom dev client build, NOT Expo Go — both
 // @react-native-ml-kit/face-detection and @shopify/react-native-skia are
 // native modules. Untested on a real device as of this writing (no device
@@ -18,6 +14,8 @@
 import { Skia, ClipOp, TileMode } from "@shopify/react-native-skia";
 import { File, Paths } from "expo-file-system";
 import FaceDetection from "@react-native-ml-kit/face-detection";
+import type { CaptureType } from "../types/models";
+import { isIsoBmffContainer, stripUdtaBoxes } from "./isoBmff";
 
 export interface BlurResult {
   blurredUri: string;
@@ -31,7 +29,16 @@ const FACE_BLUR_SIGMA = 25;
 // tight ML Kit bounding box.
 const FACE_PADDING_RATIO = 0.25;
 
-export async function blurAndStripMedia(rawUri: string): Promise<BlurResult> {
+export async function blurAndStripMedia(
+  rawUri: string,
+  captureType: CaptureType = "photo"
+): Promise<BlurResult> {
+  if (captureType === "audio_ambient") return stripAudioMetadata(rawUri);
+  if (captureType === "video") return blurAndStripVideo(rawUri);
+  return blurAndStripPhoto(rawUri);
+}
+
+async function blurAndStripPhoto(rawUri: string): Promise<BlurResult> {
   const faces = await FaceDetection.detect(rawUri, {
     performanceMode: "accurate",
   });
@@ -90,5 +97,76 @@ export async function blurAndStripMedia(rawUri: string): Promise<BlurResult> {
     blurredUri: blurredFile.uri,
     facesDetected: faces.length,
     exifStripped: true,
+  };
+}
+
+// VIDEO — intentionally NOT implemented yet. Blocked on purpose, not stubbed.
+//
+// The non-negotiable rule above is that raw, unblurred media must never
+// leave the device. For video that means every frame containing a face has
+// to be blurred before upload — not just a sampled subset. A "blur every
+// Nth frame" middle ground was considered for this pass and rejected: any
+// frame that ISN'T sampled would still carry an unblurred face into
+// uploadSubmission(), which is exactly the exposure this pipeline exists to
+// prevent. A partial fix that looks like it works is worse than an explicit
+// block.
+//
+// Two real paths forward, neither built yet:
+//   1. Full per-frame re-encode (extract every frame, run the same ML Kit +
+//      Skia blur pass used above, re-encode a fresh video). Needs a native
+//      video encoder. The obvious library, ffmpeg-kit-react-native, was
+//      discontinued by its maintainer in Jan 2025 (Google Play policy /
+//      licensing dispute; repo archived, builds pulled) — re-check its
+//      status before reaching for it rather than assuming it's installable.
+//   2. Live frame-processor blur during capture via
+//      react-native-vision-camera's frame processor API, blurring each
+//      frame as it's captured. Real and maintained, but it replaces
+//      expo-camera as the capture mechanism — a capture-screen architecture
+//      change, not a blurPipeline-only change.
+//
+// Do not offer video quests to players until one of these is built.
+async function blurAndStripVideo(_rawUri: string): Promise<BlurResult> {
+  throw new Error(
+    "blurAndStripMedia: video capture_type is not yet supported. Per-frame " +
+      "face blur needs either a native video re-encoder (ffmpeg-kit-react-native " +
+      "is discontinued — re-check before using it) or migrating capture to " +
+      "react-native-vision-camera frame processors. See the comment above " +
+      "blurAndStripVideo() in blurPipeline.ts before building around this."
+  );
+}
+
+// AUDIO — metadata stripping only; no face-blur equivalent applies to audio.
+//
+// Expo audio recordings (expo-audio / expo-av) are typically .m4a — AAC in
+// an ISO-BMFF (MP4-family) container. Unlike a camera app, audio recorders
+// don't automatically geotag the way EXIF does, but the ISO-BMFF container
+// CAN carry a 'udta' (user data) box with location/author metadata at the
+// movie or track level, so it's stripped defensively rather than assumed
+// absent. See isoBmff.ts for the box-tree filter and its own test coverage.
+//
+// Formats outside ISO-BMFF (e.g. a raw .caf on iOS, which uses a completely
+// different chunk format) are explicitly NOT handled — passed through as a
+// straight copy rather than guessed at. If .caf turns out to be the real
+// recording format on-device, this needs its own stripping pass before it
+// can be trusted the same way.
+async function stripAudioMetadata(rawUri: string): Promise<BlurResult> {
+  const file = new File(rawUri);
+  const bytes = await file.bytes();
+
+  const isKnownContainer = isIsoBmffContainer(bytes);
+  const outBytes = isKnownContainer ? stripUdtaBoxes(bytes) : bytes;
+
+  const extMatch = rawUri.match(/\.[a-zA-Z0-9]+$/);
+  const ext = extMatch ? extMatch[0] : "";
+  const strippedFile = new File(Paths.cache, `c4me-audio-${Date.now()}${ext}`);
+  strippedFile.create();
+  strippedFile.write(outBytes);
+
+  file.delete();
+
+  return {
+    blurredUri: strippedFile.uri,
+    facesDetected: 0,
+    exifStripped: isKnownContainer,
   };
 }
