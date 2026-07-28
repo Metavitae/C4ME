@@ -1,5 +1,7 @@
 # C4ME — MVP Capture Flow (scaffold)
 
+Repo: [github.com/Metavitae/C4ME](https://github.com/Metavitae/C4ME) (private)
+
 This is the first real code for C4ME — not the pitch-demo prototype
 (`c4me-prototype.jsx`, still scripted/no backend). Built Jul 22, 2026,
 matches "C4ME - Direct Instructions for CC.md" in the project's Drive Log.
