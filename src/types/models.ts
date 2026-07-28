@@ -3,6 +3,7 @@
 
 export type NarrativeSkin = "detective" | "adventure" | "romance";
 export type CaptureType = "photo" | "video" | "audio_ambient";
+export type QuestType = "capture" | "identification";
 export type SubmissionStatus =
   | "pending"
   | "approved"
@@ -30,8 +31,17 @@ export interface Quest {
   title: string;
   narrative_skin: NarrativeSkin;
   description: string;
-  capture_type: CaptureType;
-  target_hint: string;
+  quest_type: QuestType;
+  // Null when quest_type is "identification" — that action reviews an
+  // existing submission rather than capturing a new one.
+  capture_type: CaptureType | null;
+  target_hint: string | null;
+  // Display name of the narrating character (e.g. "Robert", "Priya") and
+  // which of the skin's two playable characters they are. Flavor-only —
+  // doesn't gate anything, since real character-select UI doesn't exist yet.
+  speaker: string;
+  played_as: PlayedAs;
+  after_submit_text: string;
   point_reward: number;
   geo_constraint: { lat: number; lon: number; radius_m: number } | null;
   active_bool: boolean;
@@ -62,6 +72,19 @@ export interface PeerReview {
   submission_id: string;
   reviewer_user_id: string;
   vote: "approve" | "reject";
+  created_at: string;
+}
+
+// Identifying a detail in one of the player's own prior submissions,
+// narratively framed as playing a counterpart character. Genuinely separate
+// from PeerReview above — this is compensable, revenue-tied labeling work.
+export interface Identification {
+  id: string;
+  quest_id: string;
+  submission_id: string;
+  identifying_user_id: string;
+  label: string;
+  points_awarded: number;
   created_at: string;
 }
 

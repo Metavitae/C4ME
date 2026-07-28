@@ -8,6 +8,8 @@ import CaptureScreen from "../screens/CaptureScreen";
 import ReviewBlurScreen from "../screens/ReviewBlurScreen";
 import SubmissionResultScreen from "../screens/SubmissionResultScreen";
 import ProfileScreen from "../screens/ProfileScreen";
+import IdentifySubmissionScreen from "../screens/IdentifySubmissionScreen";
+import ArchivalBeatScreen from "../screens/ArchivalBeatScreen";
 import type { SubmissionStatus } from "../types/models";
 
 export type RootStackParamList = {
@@ -21,7 +23,14 @@ export type RootStackParamList = {
     gpsLon: number | null;
     deviceTimestamp: string;
   };
-  SubmissionResult: { questId: string; status: SubmissionStatus; pointsAwarded: number };
+  Identify: { questId: string };
+  ArchivalBeat: { beatId: string };
+  SubmissionResult: {
+    questId: string;
+    status: SubmissionStatus;
+    pointsAwarded: number;
+    afterSubmitText?: string;
+  };
   Profile: undefined;
 };
 
@@ -35,6 +44,8 @@ export default function RootNavigator() {
         <Stack.Screen name="QuestFeed" component={QuestFeedScreen} />
         <Stack.Screen name="Capture" component={CaptureScreen} />
         <Stack.Screen name="ReviewBlur" component={ReviewBlurScreen} />
+        <Stack.Screen name="Identify" component={IdentifySubmissionScreen} />
+        <Stack.Screen name="ArchivalBeat" component={ArchivalBeatScreen} />
         <Stack.Screen name="SubmissionResult" component={SubmissionResultScreen} />
         <Stack.Screen name="Profile" component={ProfileScreen} options={{ headerShown: true, title: "Profile" }} />
       </Stack.Navigator>

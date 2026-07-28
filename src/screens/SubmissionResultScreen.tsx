@@ -6,7 +6,7 @@ import type { RootStackParamList } from "../navigation/RootNavigator";
 type Props = NativeStackScreenProps<RootStackParamList, "SubmissionResult">;
 
 export default function SubmissionResultScreen({ navigation, route }: Props) {
-  const { status, pointsAwarded } = route.params;
+  const { status, pointsAwarded, afterSubmitText } = route.params;
 
   const copy =
     status === "approved"
@@ -21,6 +21,7 @@ export default function SubmissionResultScreen({ navigation, route }: Props) {
     <View style={styles.container}>
       <Text style={styles.headline}>{copy.headline}</Text>
       <Text style={styles.body}>{copy.body}</Text>
+      {afterSubmitText && <Text style={styles.narrative}>{afterSubmitText}</Text>}
 
       <Pressable style={styles.button} onPress={() => navigation.popToTop()}>
         <Text style={styles.buttonText}>Back to quests</Text>
@@ -33,6 +34,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, justifyContent: "center", alignItems: "center", padding: 24, gap: 8 },
   headline: { fontSize: 26, fontWeight: "700" },
   body: { fontSize: 16, opacity: 0.7, textAlign: "center", marginBottom: 24 },
+  narrative: { fontSize: 15, textAlign: "center", marginBottom: 24, paddingHorizontal: 8, lineHeight: 21 },
   button: { backgroundColor: "#111", paddingVertical: 14, paddingHorizontal: 28, borderRadius: 12 },
   buttonText: { color: "#fff", fontWeight: "600" },
 });

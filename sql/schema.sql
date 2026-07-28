@@ -18,17 +18,35 @@ create table if not exists public.users (
 );
 
 -- QUEST ----------------------------------------------------------------
+-- quest_type = 'identification' rows have no capture_type/target_hint —
+-- they're reviewing one of the player's own past submissions, not a new
+-- capture. See the quests_type_fields_check constraint below.
 create table if not exists public.quests (
   id uuid primary key default uuid_generate_v4(),
   title text not null,
   narrative_skin text not null check (narrative_skin in ('detective','adventure','romance')),
   description text not null,
-  capture_type text not null check (capture_type in ('photo','video','audio_ambient')),
-  target_hint text not null,
+  quest_type text not null default 'capture' check (quest_type in ('capture','identification')),
+  capture_type text check (capture_type in ('photo','video','audio_ambient')),
+  target_hint text,
+  -- Display name of the character narrating this task (e.g. "Robert",
+  -- "Priya"), and which of the skin's two playable characters they are.
+  -- Flavor-only for now — no real character-select/dual-authorship exists
+  -- yet, so this doesn't gate anything mechanically.
+  speaker text not null,
+  played_as text not null check (played_as in ('protagonist','counterpart')),
+  -- Reaction copy shown after a successful submission/identification —
+  -- the actual narrative payoff, distinct from the pre-task description.
+  after_submit_text text not null,
   point_reward integer not null default 10,
   geo_constraint jsonb, -- { lat, lon, radius_m } or null
   active_bool boolean not null default true,
-  expires_at timestamptz
+  expires_at timestamptz,
+  constraint quests_type_fields_check check (
+    (quest_type = 'capture' and capture_type is not null and target_hint is not null)
+    or
+    (quest_type = 'identification' and capture_type is null and target_hint is null)
+  )
 );
 
 -- SUBMISSION -------------------------------------------------------------
@@ -58,6 +76,23 @@ create table if not exists public.submissions (
 );
 create index if not exists submissions_user_id_idx on public.submissions(user_id);
 create index if not exists submissions_status_idx on public.submissions(status);
+
+-- IDENTIFICATION ------------------------------------------------------------
+-- A player reviewing one of their own prior submissions (narratively framed
+-- as playing a counterpart character) and labeling a detail in it. Genuinely
+-- separate mechanic from peer_reviews below (deferred peer-moderation
+-- voting) — this is compensable, revenue-tied labeling work, core to the
+-- business (labeled data sells for more to buyers than raw capture alone).
+create table if not exists public.identifications (
+  id uuid primary key default uuid_generate_v4(),
+  quest_id uuid not null references public.quests(id) on delete cascade,
+  submission_id uuid not null references public.submissions(id) on delete cascade,
+  identifying_user_id uuid not null references public.users(id) on delete cascade,
+  label text not null,
+  points_awarded integer not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists identifications_user_id_idx on public.identifications(identifying_user_id);
 
 -- PEER REVIEW (schema only — UI/flow deferred until real user volume) -----
 create table if not exists public.peer_reviews (
@@ -98,6 +133,7 @@ alter table public.submissions enable row level security;
 alter table public.peer_reviews enable row level security;
 alter table public.points_ledger enable row level security;
 alter table public.buyer_batches enable row level security;
+alter table public.identifications enable row level security;
 
 -- Quests are readable by anyone with an anon session (public quest feed).
 create policy quests_read_all on public.quests for select using (true);
@@ -113,6 +149,9 @@ create policy submissions_self_rw on public.submissions
 
 create policy points_ledger_self_read on public.points_ledger
   for select using (auth.uid() = user_id);
+
+create policy identifications_self_rw on public.identifications
+  for all using (auth.uid() = identifying_user_id) with check (auth.uid() = identifying_user_id);
 
 -- buyer_batches and peer_reviews: no public policies yet — founder/service-role
 -- access only until those flows are actually built.

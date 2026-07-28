@@ -106,7 +106,12 @@ export default function ReviewBlurScreen({ navigation, route }: Props) {
         if (awardError) throw awardError;
       }
 
-      navigation.navigate("SubmissionResult", { questId, status, pointsAwarded });
+      navigation.navigate("SubmissionResult", {
+        questId,
+        status,
+        pointsAwarded,
+        afterSubmitText: status === "approved" ? quest.after_submit_text : undefined,
+      });
     } catch (e) {
       setError(errorMessage(e));
     } finally {
