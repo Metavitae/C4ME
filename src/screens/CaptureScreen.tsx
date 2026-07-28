@@ -8,7 +8,7 @@ import type { RootStackParamList } from "../navigation/RootNavigator";
 type Props = NativeStackScreenProps<RootStackParamList, "Capture">;
 
 export default function CaptureScreen({ navigation, route }: Props) {
-  const { questId } = route.params;
+  const { questId, targetHint } = route.params;
   const [permission, requestPermission] = useCameraPermissions();
   const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
   const cameraRef = useRef<CameraView>(null);
@@ -56,6 +56,7 @@ export default function CaptureScreen({ navigation, route }: Props) {
     <View style={styles.container}>
       <CameraView ref={cameraRef} style={styles.camera} facing="back" />
       <View style={styles.overlay}>
+        <Text style={styles.targetText}>📸 Photograph: {targetHint}</Text>
         <Text style={styles.overlayText}>
           {coords ? `${coords.lat.toFixed(5)}, ${coords.lon.toFixed(5)}` : "Locating…"}
         </Text>
@@ -71,6 +72,7 @@ const styles = StyleSheet.create({
   camera: { flex: 1 },
   overlay: { position: "absolute", top: 48, left: 16, right: 16 },
   overlayText: { color: "#fff", fontSize: 13, opacity: 0.85 },
+  targetText: { color: "#fff", fontSize: 15, fontWeight: "700", marginBottom: 4 },
   shutter: {
     position: "absolute",
     bottom: 40,

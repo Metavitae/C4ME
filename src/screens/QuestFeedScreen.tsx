@@ -61,10 +61,11 @@ export default function QuestFeedScreen({ navigation }: Props) {
         renderItem={({ item }) => (
           <Pressable
             style={styles.questCard}
-            onPress={() => navigation.navigate("Capture", { questId: item.id })}
+            onPress={() => navigation.navigate("Capture", { questId: item.id, targetHint: item.target_hint })}
           >
             <Text style={styles.questTitle}>{item.title}</Text>
             <Text style={styles.questDesc}>{item.description}</Text>
+            <Text style={styles.questTarget}>📸 Photograph: {item.target_hint}</Text>
             <Text style={styles.questReward}>+{item.point_reward} pts</Text>
           </Pressable>
         )}
@@ -83,5 +84,6 @@ const styles = StyleSheet.create({
   questCard: { padding: 16, borderRadius: 12, borderWidth: 1, borderColor: "#ddd", marginBottom: 12 },
   questTitle: { fontSize: 17, fontWeight: "600" },
   questDesc: { fontSize: 14, opacity: 0.7, marginTop: 4 },
+  questTarget: { fontSize: 14, fontWeight: "600", marginTop: 8 },
   questReward: { fontSize: 14, fontWeight: "600", marginTop: 8, color: "#0a7d32" },
 });

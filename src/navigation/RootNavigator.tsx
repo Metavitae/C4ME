@@ -13,7 +13,7 @@ import type { SubmissionStatus } from "../types/models";
 export type RootStackParamList = {
   Onboarding: undefined;
   QuestFeed: undefined;
-  Capture: { questId: string };
+  Capture: { questId: string; targetHint: string };
   ReviewBlur: {
     questId: string;
     rawUri: string;
