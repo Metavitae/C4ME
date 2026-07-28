@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Location from "expo-location";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/RootNavigator";
 
@@ -9,6 +10,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "Capture">;
 
 export default function CaptureScreen({ navigation, route }: Props) {
   const { questId, targetHint } = route.params;
+  const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
   const cameraRef = useRef<CameraView>(null);
@@ -62,7 +64,10 @@ export default function CaptureScreen({ navigation, route }: Props) {
         </Text>
         <Text style={styles.overlayText}>{new Date().toLocaleString()}</Text>
       </View>
-      <Pressable style={styles.shutter} onPress={handleCapture} />
+      <Pressable
+        style={[styles.shutter, { bottom: 40 + insets.bottom }]}
+        onPress={handleCapture}
+      />
     </View>
   );
 }
@@ -75,7 +80,6 @@ const styles = StyleSheet.create({
   targetText: { color: "#fff", fontSize: 15, fontWeight: "700", marginBottom: 4 },
   shutter: {
     position: "absolute",
-    bottom: 40,
     alignSelf: "center",
     width: 72,
     height: 72,

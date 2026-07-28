@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { View, Text, Image, Pressable, StyleSheet, ActivityIndicator } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { File } from "expo-file-system";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/RootNavigator";
@@ -14,6 +15,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "ReviewBlur">;
 
 export default function ReviewBlurScreen({ navigation, route }: Props) {
   const { questId, rawUri, gpsLat, gpsLon, deviceTimestamp } = route.params;
+  const insets = useSafeAreaInsets();
   const [blurredUri, setBlurredUri] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -120,7 +122,7 @@ export default function ReviewBlurScreen({ navigation, route }: Props) {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingBottom: 20 + insets.bottom }]}>
       <Text style={styles.title}>Review before you submit</Text>
 
       {!blurredUri && !error && (

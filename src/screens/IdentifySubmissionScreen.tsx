@@ -9,6 +9,7 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/RootNavigator";
 import type { Quest } from "../types/models";
@@ -27,6 +28,7 @@ interface CandidateSubmission {
 
 export default function IdentifySubmissionScreen({ navigation, route }: Props) {
   const { questId } = route.params;
+  const insets = useSafeAreaInsets();
   const [quest, setQuest] = useState<Quest | null>(null);
   const [candidates, setCandidates] = useState<CandidateSubmission[]>([]);
   const [selected, setSelected] = useState<CandidateSubmission | null>(null);
@@ -109,7 +111,10 @@ export default function IdentifySubmissionScreen({ navigation, route }: Props) {
         p_user_id: userId,
         p_submission_id: selected.id,
         p_delta: quest.point_reward,
-        p_reason: `Identification: ${quest.title}`,
+        // Canon identification quest titles already start with
+        // "Identification: " (e.g. "Identification: What Priya Didn't Log") —
+        // don't re-prefix, or the ledger/Profile history shows it doubled.
+        p_reason: quest.title,
       });
       if (awardError) throw awardError;
 
@@ -189,7 +194,11 @@ export default function IdentifySubmissionScreen({ navigation, route }: Props) {
       />
       {error && <Text style={styles.error}>{error}</Text>}
       <Pressable
-        style={[styles.submit, (submitting || !label.trim()) && styles.submitDisabled]}
+        style={[
+          styles.submit,
+          { marginBottom: insets.bottom },
+          (submitting || !label.trim()) && styles.submitDisabled,
+        ]}
         onPress={handleSubmit}
         disabled={submitting || !label.trim()}
       >
