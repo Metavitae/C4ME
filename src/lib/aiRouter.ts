@@ -25,14 +25,36 @@ interface VisionCheckResult {
   reasoning?: string;
 }
 
+// Real device test (2026-07-27) found the submit flow spinning forever on
+// an infinite loader: every other step in the chain (auth, quest fetch,
+// storage upload, signed URL) resolved in under 1.2s when traced directly
+// against the live project, but this call never resolved at all. Neither
+// this client call nor the Edge Function's own OpenRouter fetch had a
+// timeout, so a slow/stuck upstream model had no way to surface as an
+// error — the UI just spun. This timeout turns that into a real error.
+const VISION_CHECK_TIMEOUT_MS = 30000;
+
 export async function runVisionCheck(params: {
   blurredImageUrl: string;
   targetHint: string;
   provider?: AllowedProvider;
 }): Promise<VisionCheckResult> {
-  const { data, error } = await supabase.functions.invoke<VisionCheckResult>("vision-check", {
+  const invokePromise = supabase.functions.invoke<VisionCheckResult>("vision-check", {
     body: params,
   });
+  const timeoutPromise = new Promise<never>((_, reject) =>
+    setTimeout(
+      () =>
+        reject(
+          new Error(
+            `[aiRouter] vision-check Edge Function call timed out after ${VISION_CHECK_TIMEOUT_MS}ms — likely a stuck upstream model call or a dead function deployment, not a client bug.`
+          )
+        ),
+      VISION_CHECK_TIMEOUT_MS
+    )
+  );
+
+  const { data, error } = await Promise.race([invokePromise, timeoutPromise]);
 
   if (error) {
     throw new Error(`[aiRouter] vision-check Edge Function call failed: ${error.message}`);

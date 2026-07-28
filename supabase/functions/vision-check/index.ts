@@ -82,6 +82,13 @@ function toResult(
   };
 }
 
+// No timeout here caused the 2026-07-27 real-device bug: a hung OpenRouter
+// call made the Edge Function (and the client awaiting it) spin forever
+// with no error to show. 25s leaves headroom under the client's own 30s
+// timeout in src/lib/aiRouter.ts, so this fires first and gives a real
+// provider-attributable error instead of the client just timing out blind.
+const PROVIDER_FETCH_TIMEOUT_MS = 25000;
+
 async function runOpenRouterVisionCheck(
   imageUrl: string,
   targetHint: string
@@ -89,32 +96,47 @@ async function runOpenRouterVisionCheck(
   const apiKey = Deno.env.get("OPENROUTER_API_KEY");
   if (!apiKey) throw new Error("[vision-check] OPENROUTER_API_KEY is not set.");
 
-  const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      // Must carry the ":free" suffix — OpenRouter's non-":free" models bill
-      // per token even on a free-signup account (confirmed 2026-07-23 via a
-      // 402 Payment Required from google/gemini-2.5-flash, a paid model).
-      // google/gemma-4-31b-it:free was upstream-rate-limited at test time;
-      // this one returned a correct, real result. If this one also starts
-      // failing, check openrouter.ai/models for another current ":free"
-      // model with image input support before assuming the code is broken.
-      model: "nvidia/nemotron-nano-12b-v2-vl:free",
-      messages: [
-        {
-          role: "user",
-          content: [
-            { type: "text", text: buildVisionPrompt(targetHint) },
-            { type: "image_url", image_url: { url: imageUrl } },
-          ],
-        },
-      ],
-    }),
-  });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), PROVIDER_FETCH_TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        // Must carry the ":free" suffix — OpenRouter's non-":free" models bill
+        // per token even on a free-signup account (confirmed 2026-07-23 via a
+        // 402 Payment Required from google/gemini-2.5-flash, a paid model).
+        // google/gemma-4-31b-it:free was upstream-rate-limited at test time;
+        // this one returned a correct, real result. If this one also starts
+        // failing, check openrouter.ai/models for another current ":free"
+        // model with image input support before assuming the code is broken.
+        model: "nvidia/nemotron-nano-12b-v2-vl:free",
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: buildVisionPrompt(targetHint) },
+              { type: "image_url", image_url: { url: imageUrl } },
+            ],
+          },
+        ],
+      }),
+    });
+  } catch (e) {
+    if (e instanceof Error && e.name === "AbortError") {
+      throw new Error(
+        `[vision-check] OpenRouter request timed out after ${PROVIDER_FETCH_TIMEOUT_MS}ms — the model call itself hung, not a code bug.`
+      );
+    }
+    throw e;
+  } finally {
+    clearTimeout(timeout);
+  }
 
   if (!response.ok) {
     throw new Error(`[vision-check] OpenRouter request failed: ${response.status} ${response.statusText}`);
