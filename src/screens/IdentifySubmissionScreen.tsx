@@ -16,6 +16,7 @@ import type { Quest } from "../types/models";
 import { supabase } from "../lib/supabaseClient";
 import { getOrCreateUserId } from "../lib/session";
 import { errorMessage } from "../lib/errors";
+import SpeakerTag from "../components/SpeakerTag";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Identify">;
 
@@ -151,7 +152,7 @@ export default function IdentifySubmissionScreen({ navigation, route }: Props) {
   if (!selected) {
     return (
       <View style={styles.container}>
-        <Text style={styles.speaker}>{quest.speaker}</Text>
+        <SpeakerTag speaker={quest.speaker} />
         <Text style={styles.description}>{quest.description}</Text>
         <Text style={styles.sectionLabel}>Pick one of your submissions to review:</Text>
         {error && <Text style={styles.error}>{error}</Text>}
@@ -176,7 +177,7 @@ export default function IdentifySubmissionScreen({ navigation, route }: Props) {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.speaker}>{quest.speaker}</Text>
+      <SpeakerTag speaker={quest.speaker} />
       {previewUrl ? (
         <Image source={{ uri: previewUrl }} style={styles.preview} />
       ) : (
@@ -215,7 +216,6 @@ export default function IdentifySubmissionScreen({ navigation, route }: Props) {
 const styles = StyleSheet.create({
   container: { flex: 1, padding: 20 },
   center: { flex: 1, justifyContent: "center", alignItems: "center" },
-  speaker: { fontSize: 15, fontWeight: "700", opacity: 0.6, marginBottom: 4 },
   description: { fontSize: 16, marginBottom: 16 },
   sectionLabel: { fontSize: 14, fontWeight: "600", marginTop: 12, marginBottom: 8 },
   empty: { opacity: 0.6, marginTop: 12 },

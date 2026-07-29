@@ -7,6 +7,7 @@ import { supabase } from "../lib/supabaseClient";
 import { getCurrentUserRow } from "../lib/session";
 import { errorMessage } from "../lib/errors";
 import { ARCHIVAL_BEATS, type ArchivalBeat } from "../content/archivalBeats";
+import SpeakerTag from "../components/SpeakerTag";
 
 type Props = NativeStackScreenProps<RootStackParamList, "QuestFeed">;
 
@@ -63,7 +64,11 @@ export default function QuestFeedScreen({ navigation }: Props) {
     }
     // capture_type/target_hint are guaranteed non-null for quest_type
     // "capture" by the DB's quests_type_fields_check constraint.
-    navigation.navigate("Capture", { questId: item.quest.id, targetHint: item.quest.target_hint as string });
+    navigation.navigate("Capture", {
+      questId: item.quest.id,
+      targetHint: item.quest.target_hint as string,
+      speaker: item.quest.speaker,
+    });
   };
 
   return (
@@ -88,10 +93,12 @@ export default function QuestFeedScreen({ navigation }: Props) {
           item.kind === "archival" ? (
             <Pressable style={[styles.questCard, styles.archivalCard]} onPress={() => handlePress(item)}>
               <Text style={styles.archivalLabel}>A message arrived</Text>
+              <SpeakerTag speaker="the director" />
               <Text style={styles.questTitle}>{item.beat.title}</Text>
             </Pressable>
           ) : (
             <Pressable style={styles.questCard} onPress={() => handlePress(item)}>
+              <SpeakerTag speaker={item.quest.speaker} />
               <Text style={styles.questTitle}>{item.quest.title}</Text>
               <Text style={styles.questDesc}>{item.quest.description}</Text>
               {item.quest.quest_type === "capture" ? (

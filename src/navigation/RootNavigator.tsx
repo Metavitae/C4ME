@@ -15,7 +15,7 @@ import type { SubmissionStatus } from "../types/models";
 export type RootStackParamList = {
   Onboarding: undefined;
   QuestFeed: undefined;
-  Capture: { questId: string; targetHint: string };
+  Capture: { questId: string; targetHint: string; speaker: string };
   ReviewBlur: {
     questId: string;
     rawUri: string;

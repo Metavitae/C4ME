@@ -5,11 +5,12 @@ import * as Location from "expo-location";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/RootNavigator";
+import SpeakerTag from "../components/SpeakerTag";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Capture">;
 
 export default function CaptureScreen({ navigation, route }: Props) {
-  const { questId, targetHint } = route.params;
+  const { questId, targetHint, speaker } = route.params;
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
@@ -58,6 +59,7 @@ export default function CaptureScreen({ navigation, route }: Props) {
     <View style={styles.container}>
       <CameraView ref={cameraRef} style={styles.camera} facing="back" />
       <View style={styles.overlay}>
+        <SpeakerTag speaker={speaker} light />
         <Text style={styles.targetText}>📸 Photograph: {targetHint}</Text>
         <Text style={styles.overlayText}>
           {coords ? `${coords.lat.toFixed(5)}, ${coords.lon.toFixed(5)}` : "Locating…"}
