@@ -1,47 +1,81 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { View, Text, FlatList, Pressable, StyleSheet } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { View, Text, ScrollView, Pressable, StyleSheet, Dimensions } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/RootNavigator";
-import type { Quest } from "../types/models";
+import type { GenderVariantPref, NarrativeSkin, Quest } from "../types/models";
 import { supabase } from "../lib/supabaseClient";
 import { getCurrentUserRow } from "../lib/session";
+import { resolveQuestText } from "../lib/genderVariant";
+import { resolveSpeakerDisplay } from "../content/characterPortraits";
 import { errorMessage } from "../lib/errors";
-import { ARCHIVAL_BEATS, type ArchivalBeat } from "../content/archivalBeats";
-import SpeakerTag from "../components/SpeakerTag";
+import { ARCHIVAL_BEATS } from "../content/archivalBeats";
+import { getSkinTheme } from "../theme/skinThemes";
+import { assembleLivingPage, type AssembledRow } from "../lib/livingPageAssembly";
+import { assignRevealDirections, type RevealDirection } from "../lib/panelDirections";
+import LivingPagePanel from "../components/livingPage/LivingPagePanel";
+import RevealPanel from "../components/livingPage/RevealPanel";
+import LivingPageTooltip from "../components/livingPage/LivingPageTooltip";
+import BridgeOverlay from "../components/livingPage/BridgeOverlay";
 
 type Props = NativeStackScreenProps<RootStackParamList, "QuestFeed">;
 
-// The director's two archival beats are client-side-only content (not DB
-// quest rows — see src/content/archivalBeats.ts), prepended for Romance
-// players and merged into the same list as real quests.
-type FeedItem = { kind: "quest"; quest: Quest } | { kind: "archival"; beat: ArchivalBeat };
+const REVEAL_MARGIN = 80;
 
 export default function QuestFeedScreen({ navigation }: Props) {
-  const [items, setItems] = useState<FeedItem[]>([]);
+  const [skin, setSkin] = useState<NarrativeSkin | null>(null);
+  const [genderVariantPref, setGenderVariantPref] = useState<GenderVariantPref>("default");
+  const [activeQuests, setActiveQuests] = useState<Quest[]>([]);
+  const [completedQuests, setCompletedQuests] = useState<Quest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const theme = getSkinTheme(skin);
 
-  const loadQuests = useCallback(async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const user = await getCurrentUserRow();
-      // Geo-constrained quests aren't filtered client-side yet — narrowing
-      // by distance to the device's current location is quest-content-level
-      // work, not part of this screen-wiring pass.
-      let query = supabase.from("quests").select("*").eq("active_bool", true);
-      if (user) {
-        query = query.eq("narrative_skin", user.narrative_skin_pref);
-      }
-      const { data, error: queryError } = await query.order("point_reward", { ascending: false });
-      if (queryError) throw queryError;
+      setSkin(user?.narrative_skin_pref ?? null);
+      setGenderVariantPref(user?.gender_variant_pref ?? "default");
 
-      const archivalItems: FeedItem[] =
-        user?.narrative_skin_pref === "romance"
-          ? ARCHIVAL_BEATS.map((beat) => ({ kind: "archival" as const, beat }))
-          : [];
-      const questItems: FeedItem[] = (data ?? []).map((quest) => ({ kind: "quest" as const, quest }));
-      setItems([...archivalItems, ...questItems]);
+      let questQuery = supabase.from("quests").select("*").eq("active_bool", true);
+      if (user) questQuery = questQuery.eq("narrative_skin", user.narrative_skin_pref);
+      const { data: quests, error: questError } = await questQuery.order("point_reward", { ascending: false });
+      if (questError) throw questError;
+
+      let completedIds = new Set<string>();
+      // Identification quests review a past *capture* submission (see
+      // IdentifySubmissionScreen — it pulls candidates from any approved
+      // submission in the same narrative_skin, not a specific target quest).
+      // That makes "at least one approved capture submission exists in this
+      // skin" the real prerequisite. Without this gate, identification quests
+      // could appear/open before any capture existed to review, opening into
+      // a dead "No submissions yet" end (Story Direction v64 #1).
+      let hasApprovedCapture = false;
+      if (user) {
+        const { data: submissions, error: subsError } = await supabase
+          .from("submissions")
+          .select("quest_id, status")
+          .eq("user_id", user.id)
+          .eq("status", "approved");
+        if (subsError) throw subsError;
+        completedIds = new Set((submissions ?? []).map((s) => s.quest_id));
+        const captureQuestIds = new Set(
+          (quests ?? []).filter((q) => q.quest_type === "capture").map((q) => q.id)
+        );
+        hasApprovedCapture = (submissions ?? []).some((s) => captureQuestIds.has(s.quest_id));
+      }
+
+      // Resolved once, here, rather than in every downstream component —
+      // LivingPagePanel just reads title/description/after_submit_text
+      // (it does still take genderVariantPref itself, for the SpeakerTag
+      // name/portrait swap — see resolveSpeakerDisplay).
+      const pref = user?.gender_variant_pref ?? "default";
+      const all = (quests ?? [])
+        .filter((q) => q.quest_type !== "identification" || hasApprovedCapture)
+        .map((q) => ({ ...q, ...resolveQuestText(q, pref) }));
+      setActiveQuests(all.filter((q) => !completedIds.has(q.id)));
+      setCompletedQuests(all.filter((q) => completedIds.has(q.id)));
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -50,83 +84,178 @@ export default function QuestFeedScreen({ navigation }: Props) {
   }, []);
 
   useEffect(() => {
-    loadQuests();
-  }, [loadQuests]);
+    load();
+  }, [load]);
 
-  const handlePress = (item: FeedItem) => {
-    if (item.kind === "archival") {
-      navigation.navigate("ArchivalBeat", { beatId: item.beat.id });
+  const rows: AssembledRow[] = useMemo(() => {
+    if (!skin) return [];
+    return assembleLivingPage({
+      skin,
+      activeQuests,
+      completedQuests,
+      storyAssets: skin === "romance" ? ARCHIVAL_BEATS : [],
+    });
+  }, [skin, activeQuests, completedQuests]);
+
+  const directionByPanelId = useMemo(() => {
+    const flatIds = rows.flat().map((p) => p.id);
+    const directions = assignRevealDirections(flatIds.length);
+    const map: Record<string, RevealDirection> = {};
+    flatIds.forEach((id, i) => (map[id] = directions[i]));
+    return map;
+  }, [rows]);
+
+  // Scroll-triggered reveal (Panel Reveal Animation addendum v2/v3): rows
+  // stack top-to-bottom, so once the earliest still-hidden row isn't yet on
+  // screen, every row after it is guaranteed hidden too — checking only the
+  // frontier row per scroll tick (instead of every row) keeps this cheap.
+  const rowRefs = useRef<Map<number, View>>(new Map());
+  const revealCursor = useRef(0);
+  const [revealedRows, setRevealedRows] = useState<Set<number>>(new Set());
+
+  const checkReveals = useCallback(() => {
+    const windowHeight = Dimensions.get("window").height;
+    const tryNext = () => {
+      const idx = revealCursor.current;
+      if (idx >= rows.length) return;
+      const ref = rowRefs.current.get(idx);
+      if (!ref) return;
+      ref.measure((_x, _y, _width, _height, _pageX, pageY) => {
+        if (pageY < windowHeight - REVEAL_MARGIN) {
+          setRevealedRows((prev) => {
+            if (prev.has(idx)) return prev;
+            const next = new Set(prev);
+            next.add(idx);
+            return next;
+          });
+          revealCursor.current = idx + 1;
+          tryNext();
+        }
+      });
+    };
+    tryNext();
+  }, [rows.length]);
+
+  useEffect(() => {
+    rowRefs.current.clear();
+    revealCursor.current = 0;
+    setRevealedRows(new Set());
+    const t = setTimeout(checkReveals, 50);
+    return () => clearTimeout(t);
+  }, [rows, checkReveals]);
+
+  const handlePressQuest = (panel: (typeof rows)[number][number]) => {
+    const quest = panel.quest;
+    if (!quest) return;
+    if (quest.quest_type === "identification") {
+      navigation.navigate("Identify", { questId: quest.id });
       return;
     }
-    if (item.quest.quest_type === "identification") {
-      navigation.navigate("Identify", { questId: item.quest.id });
-      return;
-    }
-    // capture_type/target_hint are guaranteed non-null for quest_type
-    // "capture" by the DB's quests_type_fields_check constraint.
+    const speakerDisplay = resolveSpeakerDisplay(quest.speaker, genderVariantPref);
     navigation.navigate("Capture", {
-      questId: item.quest.id,
-      targetHint: item.quest.target_hint as string,
-      speaker: item.quest.speaker,
+      questId: quest.id,
+      targetHint: quest.target_hint as string,
+      speaker: speakerDisplay.displayName,
+      speakerPortrait: speakerDisplay.portrait,
+      narrativeSkin: quest.narrative_skin,
     });
   };
 
+  const handlePressStoryAsset = (panel: (typeof rows)[number][number]) => {
+    if (panel.beat) navigation.navigate("ArchivalBeat", { beatId: panel.beat.id });
+  };
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={styles.header}>
-        <Text style={styles.title}>Quests</Text>
+        <Text
+          style={[
+            styles.title,
+            {
+              color: theme.textColor,
+              fontFamily: theme.headerFontFamily,
+              fontWeight: theme.headerFontWeight,
+              fontStyle: theme.headerFontStyle ?? "normal",
+              letterSpacing: theme.headerLetterSpacing,
+            },
+          ]}
+        >
+          Quests
+        </Text>
         <Pressable onPress={() => navigation.navigate("Profile")}>
-          <Text style={styles.profileLink}>Profile →</Text>
+          <Text style={[styles.profileLink, { color: theme.accentColor }]}>Profile →</Text>
         </Pressable>
       </View>
 
-      {loading && <Text>Loading quests…</Text>}
+      {loading && <Text style={{ color: theme.textColor, paddingHorizontal: 20 }}>Loading quests…</Text>}
       {error && <Text style={styles.error}>{error}</Text>}
-      {!loading && !error && items.length === 0 && (
-        <Text style={styles.empty}>No active quests for your skin yet.</Text>
+      {!loading && !error && rows.length === 0 && (
+        <Text style={[styles.empty, { color: theme.textColor }]}>No active quests for your skin yet.</Text>
       )}
 
-      <FlatList
-        data={items}
-        keyExtractor={(item) => (item.kind === "quest" ? item.quest.id : item.beat.id)}
-        renderItem={({ item }) =>
-          item.kind === "archival" ? (
-            <Pressable style={[styles.questCard, styles.archivalCard]} onPress={() => handlePress(item)}>
-              <Text style={styles.archivalLabel}>A message arrived</Text>
-              <SpeakerTag speaker="the director" />
-              <Text style={styles.questTitle}>{item.beat.title}</Text>
-            </Pressable>
-          ) : (
-            <Pressable style={styles.questCard} onPress={() => handlePress(item)}>
-              <SpeakerTag speaker={item.quest.speaker} />
-              <Text style={styles.questTitle}>{item.quest.title}</Text>
-              <Text style={styles.questDesc}>{item.quest.description}</Text>
-              {item.quest.quest_type === "capture" ? (
-                <Text style={styles.questTarget}>📸 Photograph: {item.quest.target_hint}</Text>
-              ) : (
-                <Text style={styles.questTarget}>🔎 Identify a detail in a past submission</Text>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        onScroll={checkReveals}
+        scrollEventThrottle={100}
+        onContentSizeChange={checkReveals}
+      >
+        {skin && <LivingPageTooltip narrativeSkin={skin} />}
+        {rows.map((row, rowIndex) => {
+          const revealed = revealedRows.has(rowIndex);
+          const bridgeVisual = row[0]?.bridgeId && row[0].bridgeId === row[1]?.bridgeId ? row[0].bridgeVisual : undefined;
+          return (
+            <View
+              key={rowIndex}
+              ref={(node) => {
+                if (node) rowRefs.current.set(rowIndex, node);
+              }}
+              style={styles.row}
+            >
+              {row.map((panel) => (
+                <RevealPanel
+                  key={panel.id}
+                  narrativeSkin={skin as NarrativeSkin}
+                  direction={directionByPanelId[panel.id] ?? "scale"}
+                  revealed={revealed}
+                  style={{ flex: panel.flex }}
+                >
+                  <LivingPagePanel
+                    panel={panel}
+                    narrativeSkin={skin as NarrativeSkin}
+                    genderVariantPref={genderVariantPref}
+                    onPressQuest={handlePressQuest}
+                    onPressStoryAsset={handlePressStoryAsset}
+                  />
+                </RevealPanel>
+              ))}
+              {/* Story Direction v71/v76 — the bridge visual straddles both
+                  panels' shared border; only shown once the row itself has
+                  revealed, same paired-reveal beat as the panels under it. */}
+              {bridgeVisual && revealed && (
+                <BridgeOverlay visual={bridgeVisual} rowHeight={row[0].height} accentColor={theme.accentColor} />
               )}
-              <Text style={styles.questReward}>+{item.quest.point_reward} pts</Text>
-            </Pressable>
-          )
-        }
-      />
+            </View>
+          );
+        })}
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20 },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 },
+  container: { flex: 1 },
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    marginBottom: 12,
+  },
   title: { fontSize: 28, fontWeight: "700" },
-  profileLink: { fontSize: 14, color: "#111", fontWeight: "600" },
-  empty: { opacity: 0.6, marginTop: 24, textAlign: "center" },
-  error: { color: "#b00020", marginTop: 12, textAlign: "center" },
-  questCard: { padding: 16, borderRadius: 12, borderWidth: 1, borderColor: "#ddd", marginBottom: 12 },
-  archivalCard: { borderColor: "#111", borderWidth: 2, backgroundColor: "#faf8f5" },
-  archivalLabel: { fontSize: 12, fontWeight: "700", opacity: 0.6, marginBottom: 4, textTransform: "uppercase" },
-  questTitle: { fontSize: 17, fontWeight: "600" },
-  questDesc: { fontSize: 14, opacity: 0.7, marginTop: 4 },
-  questTarget: { fontSize: 14, fontWeight: "600", marginTop: 8 },
-  questReward: { fontSize: 14, fontWeight: "600", marginTop: 8, color: "#0a7d32" },
+  profileLink: { fontSize: 14, fontWeight: "600" },
+  empty: { opacity: 0.6, marginTop: 24, textAlign: "center", paddingHorizontal: 20 },
+  error: { color: "#b00020", marginTop: 12, textAlign: "center", paddingHorizontal: 20 },
+  scrollContent: { paddingHorizontal: 16, paddingBottom: 32 },
+  row: { flexDirection: "row", gap: 8, marginBottom: 8 },
 });

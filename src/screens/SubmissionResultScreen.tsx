@@ -2,11 +2,13 @@ import React from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/RootNavigator";
+import { getSkinTheme } from "../theme/skinThemes";
 
 type Props = NativeStackScreenProps<RootStackParamList, "SubmissionResult">;
 
 export default function SubmissionResultScreen({ navigation, route }: Props) {
-  const { status, pointsAwarded, afterSubmitText } = route.params;
+  const { status, pointsAwarded, afterSubmitText, narrativeSkin } = route.params;
+  const theme = getSkinTheme(narrativeSkin);
 
   const copy =
     status === "approved"
@@ -18,12 +20,30 @@ export default function SubmissionResultScreen({ navigation, route }: Props) {
       : { headline: "Submitted.", body: "We're checking this now." };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.headline}>{copy.headline}</Text>
-      <Text style={styles.body}>{copy.body}</Text>
-      {afterSubmitText && <Text style={styles.narrative}>{afterSubmitText}</Text>}
+    <View style={[styles.container, { backgroundColor: theme.background }]}>
+      <Text
+        style={[
+          styles.headline,
+          {
+            color: theme.textColor,
+            fontFamily: theme.headerFontFamily,
+            fontWeight: theme.headerFontWeight,
+            fontStyle: theme.headerFontStyle ?? "normal",
+            letterSpacing: theme.headerLetterSpacing,
+          },
+        ]}
+      >
+        {copy.headline}
+      </Text>
+      <Text style={[styles.body, { color: theme.textColor }]}>{copy.body}</Text>
+      {afterSubmitText && (
+        <Text style={[styles.narrative, { color: theme.textColor }]}>{afterSubmitText}</Text>
+      )}
 
-      <Pressable style={styles.button} onPress={() => navigation.popToTop()}>
+      <Pressable
+        style={[styles.button, { backgroundColor: theme.accentColor }]}
+        onPress={() => navigation.popToTop()}
+      >
         <Text style={styles.buttonText}>Back to quests</Text>
       </Pressable>
     </View>

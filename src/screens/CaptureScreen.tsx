@@ -6,11 +6,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/RootNavigator";
 import SpeakerTag from "../components/SpeakerTag";
+import EvidenceFrame from "../components/EvidenceFrame";
+import { getSkinTheme } from "../theme/skinThemes";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Capture">;
 
 export default function CaptureScreen({ navigation, route }: Props) {
-  const { questId, targetHint, speaker } = route.params;
+  const { questId, targetHint, speaker, speakerPortrait, narrativeSkin } = route.params;
+  const theme = getSkinTheme(narrativeSkin);
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
@@ -52,22 +55,25 @@ export default function CaptureScreen({ navigation, route }: Props) {
       gpsLat: coords?.lat ?? null,
       gpsLon: coords?.lon ?? null,
       deviceTimestamp,
+      narrativeSkin,
     });
   };
 
   return (
     <View style={styles.container}>
-      <CameraView ref={cameraRef} style={styles.camera} facing="back" />
+      <EvidenceFrame narrativeSkin={narrativeSkin}>
+        <CameraView ref={cameraRef} style={styles.camera} facing="back" />
+      </EvidenceFrame>
       <View style={styles.overlay}>
-        <SpeakerTag speaker={speaker} light />
-        <Text style={styles.targetText}>📸 Photograph: {targetHint}</Text>
+        <SpeakerTag speaker={speaker} portrait={speakerPortrait} light />
+        <Text style={[styles.targetText, { color: theme.accentColor }]}>📸 Photograph: {targetHint}</Text>
         <Text style={styles.overlayText}>
           {coords ? `${coords.lat.toFixed(5)}, ${coords.lon.toFixed(5)}` : "Locating…"}
         </Text>
         <Text style={styles.overlayText}>{new Date().toLocaleString()}</Text>
       </View>
       <Pressable
-        style={[styles.shutter, { bottom: 40 + insets.bottom }]}
+        style={[styles.shutter, { bottom: 40 + insets.bottom, borderColor: theme.accentColor }]}
         onPress={handleCapture}
       />
     </View>

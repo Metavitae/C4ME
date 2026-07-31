@@ -4,6 +4,16 @@
 export type NarrativeSkin = "detective" | "adventure" | "romance";
 export type CaptureType = "photo" | "video" | "audio_ambient";
 export type QuestType = "capture" | "identification";
+// Governs which DIALOGUE_BALLOONS asset (if any) replaces the default
+// narration/dialogue rendering for this row — see the resolver in
+// src/content/textContainers.ts. 'dialogue_standard' is the fallback.
+export type TextPresentationType =
+  | "dialogue_standard"
+  | "dialogue_thought"
+  | "dialogue_instability"
+  | "dialogue_whispered"
+  | "dialogue_realization"
+  | "intimate";
 export type SubmissionStatus =
   | "pending"
   | "approved"
@@ -15,6 +25,11 @@ export type VisionStatus = "pass" | "flag" | "fail";
 // Sentinel (Detective) / the astronomer (Adventure) / the director (Romance).
 export type PlayedAs = "protagonist" | "counterpart";
 export type BuyerBatchStatus = "draft" | "sent";
+// Single global toggle (Story Direction v52) selecting which pre-written
+// variant displays for every opposite-gender NPC at once (Robert<->Mariana,
+// Voss Emma<->Paul, Priya<->Arav, director Elon<->Noa) — one player choice,
+// not per-character. See src/lib/genderVariant.ts for the render resolver.
+export type GenderVariantPref = "default" | "variant";
 
 export interface User {
   id: string;
@@ -22,8 +37,20 @@ export interface User {
   device_id: string;
   points_balance: number;
   narrative_skin_pref: NarrativeSkin;
+  gender_variant_pref: GenderVariantPref;
   created_at: string;
   banned_flag: boolean;
+}
+
+// Only the fields that actually differ from the default title/description/
+// after_submit_text for this row, keyed by gender_variant_pref = 'variant'.
+// Most rows have none at all (Sentinel never swaps; several rows are pure
+// first-person text with no third-person pronoun either way) — null, not
+// an oversight. See sql/migrations/005_gender_variant.sql for provenance.
+export interface QuestVariantText {
+  title?: string;
+  description?: string;
+  after_submit_text?: string;
 }
 
 export interface Quest {
@@ -42,6 +69,8 @@ export interface Quest {
   speaker: string;
   played_as: PlayedAs;
   after_submit_text: string;
+  text_presentation_type: TextPresentationType;
+  variant_text: QuestVariantText | null;
   point_reward: number;
   geo_constraint: { lat: number; lon: number; radius_m: number } | null;
   active_bool: boolean;

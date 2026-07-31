@@ -4,41 +4,60 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { File } from "expo-file-system";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/RootNavigator";
-import type { SubmissionStatus } from "../types/models";
+import type { Quest, SubmissionStatus } from "../types/models";
 import { blurAndStripMedia } from "../lib/blurPipeline";
 import { runVisionCheck, VISION_CONFIDENCE_THRESHOLD } from "../lib/aiRouter";
 import { supabase } from "../lib/supabaseClient";
-import { getOrCreateUserId } from "../lib/session";
+import { getCurrentUserRow, getOrCreateUserId } from "../lib/session";
+import { resolveQuestText } from "../lib/genderVariant";
 import { errorMessage } from "../lib/errors";
+import { getSkinTheme } from "../theme/skinThemes";
+import EvidenceFrame from "../components/EvidenceFrame";
 
 type Props = NativeStackScreenProps<RootStackParamList, "ReviewBlur">;
 
 export default function ReviewBlurScreen({ navigation, route }: Props) {
-  const { questId, rawUri, gpsLat, gpsLon, deviceTimestamp } = route.params;
+  const { questId, rawUri, gpsLat, gpsLon, deviceTimestamp, narrativeSkin } = route.params;
+  const theme = getSkinTheme(narrativeSkin);
   const insets = useSafeAreaInsets();
+  const [quest, setQuest] = useState<Quest | null>(null);
   const [blurredUri, setBlurredUri] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // Quest is fetched here (rather than only in handleSubmit, as before) so
+  // its real capture_type is known before blurAndStripMedia runs — passing
+  // that through is what lets blurPipeline's deliberate video-blur safety
+  // block actually engage instead of every submission silently defaulting
+  // to the photo path regardless of what was captured.
   useEffect(() => {
-    blurAndStripMedia(rawUri)
-      .then((result) => setBlurredUri(result.blurredUri))
-      .catch((e) => setError(e.message ?? "Blur step failed."));
-  }, [rawUri]);
+    (async () => {
+      try {
+        const { data: questRow, error: questError } = await supabase
+          .from("quests")
+          .select("*")
+          .eq("id", questId)
+          .single();
+        if (questError) throw questError;
+
+        const currentUser = await getCurrentUserRow();
+        const resolvedQuest = { ...questRow, ...resolveQuestText(questRow, currentUser?.gender_variant_pref ?? "default") };
+        setQuest(resolvedQuest);
+
+        const result = await blurAndStripMedia(rawUri, resolvedQuest.capture_type ?? "photo");
+        setBlurredUri(result.blurredUri);
+      } catch (e) {
+        setError(errorMessage(e));
+      }
+    })();
+  }, [rawUri, questId]);
 
   const handleSubmit = async () => {
-    if (!blurredUri) return;
+    if (!blurredUri || !quest) return;
     setSubmitting(true);
     setError(null);
     try {
       const userId = await getOrCreateUserId();
-
-      const { data: quest, error: questError } = await supabase
-        .from("quests")
-        .select("*")
-        .eq("id", questId)
-        .single();
-      if (questError) throw questError;
 
       const storagePath = `${userId}/${Date.now()}.png`;
       const fileBytes = await new File(blurredUri).bytes();
@@ -56,7 +75,12 @@ export default function ReviewBlurScreen({ navigation, route }: Props) {
 
       const visionResult = await runVisionCheck({
         blurredImageUrl: signedUrlData.signedUrl,
-        targetHint: quest.target_hint,
+        // Non-null here by the same DB guarantee QuestFeedScreen relies on
+        // (quests_type_fields_check requires target_hint on every
+        // quest_type='capture' row, which is the only kind ReviewBlurScreen
+        // ever handles) — the field is nullable at the table level only
+        // because identification-type rows don't carry one.
+        targetHint: quest.target_hint as string,
       });
 
       const belowThreshold = visionResult.confidence < VISION_CONFIDENCE_THRESHOLD;
@@ -113,6 +137,7 @@ export default function ReviewBlurScreen({ navigation, route }: Props) {
         status,
         pointsAwarded,
         afterSubmitText: status === "approved" ? quest.after_submit_text : undefined,
+        narrativeSkin,
       });
     } catch (e) {
       setError(errorMessage(e));
@@ -122,13 +147,28 @@ export default function ReviewBlurScreen({ navigation, route }: Props) {
   };
 
   return (
-    <View style={[styles.container, { paddingBottom: 20 + insets.bottom }]}>
-      <Text style={styles.title}>Review before you submit</Text>
+    <View style={[styles.container, { backgroundColor: theme.background, paddingBottom: 20 + insets.bottom }]}>
+      <Text
+        style={[
+          styles.title,
+          {
+            color: theme.textColor,
+            fontFamily: theme.headerFontFamily,
+            fontWeight: theme.headerFontWeight,
+            fontStyle: theme.headerFontStyle ?? "normal",
+            letterSpacing: theme.headerLetterSpacing,
+          },
+        ]}
+      >
+        Review before you submit
+      </Text>
 
       {!blurredUri && !error && (
         <View style={styles.center}>
-          <ActivityIndicator />
-          <Text style={styles.hint}>Blurring faces and stripping location data…</Text>
+          <ActivityIndicator color={theme.accentColor} />
+          <Text style={[styles.hint, { color: theme.textColor }]}>
+            Blurring faces and stripping location data…
+          </Text>
         </View>
       )}
 
@@ -140,16 +180,29 @@ export default function ReviewBlurScreen({ navigation, route }: Props) {
 
       {blurredUri && (
         <>
-          <Image source={{ uri: blurredUri }} style={styles.preview} />
-          <Text style={styles.meta}>
+          <EvidenceFrame narrativeSkin={narrativeSkin} style={styles.preview}>
+            <Image
+              source={{ uri: blurredUri }}
+              resizeMode="cover"
+              style={[
+                styles.previewImage,
+                narrativeSkin !== "romance" && {
+                  borderWidth: theme.cardBorderWidth,
+                  borderColor: theme.cardBorderColor,
+                  borderRadius: theme.cardBorderRadius,
+                },
+              ]}
+            />
+          </EvidenceFrame>
+          <Text style={[styles.meta, { color: theme.textColor }]}>
             {gpsLat?.toFixed(5)}, {gpsLon?.toFixed(5)} · {new Date(deviceTimestamp).toLocaleString()}
           </Text>
           {error && <Text style={styles.error}>{error}</Text>}
           <Pressable style={styles.retake} onPress={() => navigation.goBack()} disabled={submitting}>
-            <Text style={styles.retakeText}>Retake</Text>
+            <Text style={[styles.retakeText, { color: theme.textColor }]}>Retake</Text>
           </Pressable>
           <Pressable
-            style={[styles.submit, submitting && styles.submitDisabled]}
+            style={[styles.submit, { backgroundColor: theme.accentColor }, submitting && styles.submitDisabled]}
             onPress={handleSubmit}
             disabled={submitting}
           >
@@ -171,7 +224,8 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: "center", alignItems: "center", gap: 8 },
   hint: { opacity: 0.6, textAlign: "center", paddingHorizontal: 24 },
   error: { color: "#b00020", fontWeight: "600" },
-  preview: { flex: 1, borderRadius: 12, marginBottom: 12 },
+  preview: { flex: 1, marginBottom: 12 },
+  previewImage: { flex: 1, width: "100%" },
   meta: { opacity: 0.6, fontSize: 13, marginBottom: 16 },
   retake: { padding: 14, alignItems: "center" },
   retakeText: { fontWeight: "600" },

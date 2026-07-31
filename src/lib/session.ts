@@ -4,7 +4,7 @@
 // sql/schema.sql (auth.uid() = id).
 
 import { supabase } from "./supabaseClient";
-import type { NarrativeSkin, User } from "../types/models";
+import type { GenderVariantPref, NarrativeSkin, User } from "../types/models";
 
 export async function getOrCreateUserId(): Promise<string> {
   const { data: sessionData } = await supabase.auth.getSession();
@@ -25,7 +25,10 @@ export async function getCurrentUserRow(): Promise<User | null> {
   return data;
 }
 
-export async function upsertUserOnboarding(narrativeSkin: NarrativeSkin): Promise<User> {
+export async function upsertUserOnboarding(
+  narrativeSkin: NarrativeSkin,
+  genderVariantPref: GenderVariantPref
+): Promise<User> {
   const userId = await getOrCreateUserId();
   const { data, error } = await supabase
     .from("users")
@@ -35,6 +38,7 @@ export async function upsertUserOnboarding(narrativeSkin: NarrativeSkin): Promis
         device_id: userId,
         display_name: `Player-${userId.slice(0, 6)}`,
         narrative_skin_pref: narrativeSkin,
+        gender_variant_pref: genderVariantPref,
       },
       { onConflict: "id" }
     )
